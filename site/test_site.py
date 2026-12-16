@@ -39,6 +39,7 @@ ARTICLES = [
   "rcep-vs-acfta.html",
   "advance-ruling-guide.html",
   "bluetooth-speaker-hs-code.html",
+  "power-bank-hs-code.html",
 ]
 
 
