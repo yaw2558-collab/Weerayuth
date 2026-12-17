@@ -16,3 +16,13 @@
 - Caveats: base year 2022 — rates can change by later notifications; always
   quote as "ตามฐานพิกัดทางการ (ITD) ฉบับ HS2022" and advise Advance Ruling
   for binding results.
+
+## hs2022_en.json
+
+- Official HS2022 English titles of every 4-digit heading and 6-digit
+  subheading that has lines in `tariff_slim.json` (6,840 titles). Added to
+  each tariff line in the model's context so it can tell apart lines whose
+  Thai text is only "อื่น ๆ".
+- Source: https://github.com/datasets/harmonized-system (WCO HS2022
+  nomenclature), licence ODC-PDDL-1.0 (public domain dedication).
+- Rebuild: `python tools/build_hs_en.py path/to/harmonized-system.csv`.
