@@ -122,3 +122,31 @@ def test_index_links_privacy_policy():
   assert html.count('data-i18n="privacy_link"') == 2
   assert "EN.privacy_link='Privacy policy'" in html
   assert "ZH.privacy_link='隐私政策'" in html
+
+
+def test_signed_out_welcome_explains_service():
+  # Signed-out visitors used to see an empty main column with only the
+  # login card; the welcome block says what the service does.
+  html = _index_html()
+  assert 'id="welcome"' in html
+  assert "ITD HS2022" in html
+  assert "goLogin()" in html
+  assert "getElementById('welcome').style.display=on?'none':'block'" in html
+  for key in ("wel_t", "wel_1", "wel_2", "wel_3", "wel_cta"):
+    assert f"EN.{key}=" in html and f"ZH.{key}=" in html, key
+
+
+def test_markdown_renders_tables_and_hs_codes():
+  # Answers often come as markdown tables (code | description | rate).
+  html = _index_html()
+  assert "function mdTable(" in html
+  assert '<div class="tbl"><table>' in html
+  assert 'class="hs"' in html  # HS codes highlighted in answers
+  assert ".tbl{overflow-x:auto" in html  # wide tables scroll on phones
+
+
+def test_mobile_layout_rules():
+  html = _index_html()
+  assert "@media (max-width:560px)" in html
+  assert "env(safe-area-inset-bottom)" in html
+  assert 'for="msg"' in html  # the question box has a label

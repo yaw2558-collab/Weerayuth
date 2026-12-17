@@ -101,14 +101,47 @@ input:focus,textarea:focus{outline:2px solid var(--brand);outline-offset:-1px}
 .pkg-label{font-weight:600;font-size:14px}
 .steps{margin:6px 0 0;padding-left:20px;font-size:13.5px;color:var(--muted)}
 .steps li{margin-bottom:4px}
+.msg hr{border:none;border-top:1px solid var(--line);margin:10px 0}
+.msg .hs{font-family:ui-monospace,Consolas,monospace;font-size:.95em;font-weight:600;color:var(--brand);white-space:nowrap}
+.msg.user .hs{color:#fff}
+.tbl{overflow-x:auto;margin:6px 0 10px;-webkit-overflow-scrolling:touch}
+.tbl table{border-collapse:collapse;font-size:13.5px;min-width:100%}
+.tbl th,.tbl td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.tbl th{background:#f3f6f2;font-weight:600;white-space:nowrap}
+.tbl tr:nth-child(even) td{background:#fafbf9}
+#welcome{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;box-shadow:var(--shadow)}
+#welcome h2{font-family:Prompt,system-ui,sans-serif;font-size:21px;line-height:1.35;margin:0 0 6px}
+#welcome .lead{color:var(--muted);margin:0 0 14px}
+#welcome ul{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:10px}
+#welcome li{display:flex;gap:10px;align-items:flex-start}
+#welcome li .ic{flex:none;width:26px;height:26px;border-radius:8px;background:rgba(12,74,66,.09);color:var(--brand);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+#welcome .eg{border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;padding:10px 12px;font-size:14px;margin:0 0 16px}
+#welcome .eg b{display:block;font-size:12.5px;color:var(--accent);margin-bottom:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 footer{margin-top:24px;font-size:13px;color:var(--muted);text-align:center}
 footer a{color:var(--brand)}
 @media (max-width:920px){
 .layout{grid-template-columns:1fr}
 .side-col{position:static}
-body:not(.in) .side-col{order:-1}
 #useremail{display:none}
 .msg{max-width:94%}
+}
+@media (max-width:560px){
+.wrap{padding:0 12px 16px}
+.top .wrap{gap:8px}
+.top img{width:34px;height:34px}
+.brand .t{font-size:15.5px}
+.brand .s{display:none}
+.pill,.langbtn{padding:4px 9px}
+#logoutbtn{padding:5px 9px}
+#welcome{padding:16px}
+#welcome h2{font-size:18px}
+.composer{padding-bottom:calc(4px + env(safe-area-inset-bottom))}
+.composer textarea{min-height:52px}
+.composer .actions{flex-wrap:wrap}
+#sendbtn{margin-left:auto}
+input[type=text],input[type=email],input[type=password],textarea{font-size:16px}
+.msg{max-width:100%}
 }
 </style>
 </head>
@@ -125,6 +158,17 @@ body:not(.in) .side-col{order:-1}
 <div class="wrap"><div class="layout">
 <main>
 <div id="banner"></div>
+<section id="welcome">
+<h2 data-i18n="wel_t">ถามพิกัดศุลกากรไทย ได้คำตอบพร้อมอัตราอากร</h2>
+<p class="lead" data-i18n="wel_lead">บอกว่าสินค้าคืออะไร ทำจากอะไร ใช้ทำอะไร แล้วระบบจะหาพิกัด 8 หลักที่ตรงที่สุดให้</p>
+<ul>
+<li><span class="ic">1</span><span data-i18n="wel_1">พิกัดและอัตราอากรอ้างอิงฐานพิกัดทางการของกรมศุลกากร (ITD HS2022) ทุกคำตอบมีกล่องตรวจรหัส</span></li>
+<li><span class="ic">2</span><span data-i18n="wel_2">บอกอัตรา FTA จีน (ACFTA ฟอร์ม E, RCEP) และหน่วยงานที่ต้องขอใบอนุญาต</span></li>
+<li><span class="ic">3</span><span data-i18n="wel_3">แนบรูปสินค้า อินวอยซ์ หรือไฟล์ Excel/PDF ได้ ระบบอ่านรายละเอียดให้</span></li>
+</ul>
+<div class="eg"><b data-i18n="wel_eg_t">ตัวอย่างคำถามที่ได้คำตอบแม่น</b><span data-i18n="wel_eg">ลำโพงบลูทูธแบบพกพา มีลำโพง 2 ตัวในกล่องเดียว ชาร์จแบตได้ นำเข้าจากจีน พิกัดอะไร เสียอากรเท่าไหร่</span></div>
+<button onclick="goLogin()" data-i18n="wel_cta">เข้าสู่ระบบเพื่อเริ่มถาม</button>
+</section>
 <div id="thread"></div>
 <div id="empty" style="display:none">
 <div class="t" data-i18n="empty_t">เริ่มถามได้เลย</div>
@@ -137,6 +181,7 @@ body:not(.in) .side-col{order:-1}
 </div>
 
 <div class="composer" id="composer" style="display:none"><div class="box">
+<label for="msg" class="sr" data-i18n="msg_label">คำถาม</label>
 <textarea id="msg" data-i18n-ph="msg_ph" placeholder="พิมพ์คำถาม เช่น นำเข้าลำโพงบลูทูธจากจีน เสียอากรเท่าไหร่ (Enter = ส่ง, Shift+Enter = ขึ้นบรรทัดใหม่)"></textarea>
 <div class="actions">
 <label class="filebtn"><span data-i18n="attach">แนบไฟล์</span><input type="file" id="file" hidden accept="image/*,.xlsx,.xls,.pdf,.docx,.csv,.txt,.md"></label>
@@ -212,6 +257,8 @@ EN.fb_thanks='Thanks for the feedback';EN.fb_hs_ph='Correct code (if known)';EN.
 THD.fb_thanks='ขอบคุณสำหรับ feedback ครับ';THD.fb_hs_ph='พิกัดที่ถูก (ถ้าทราบ)';THD.fb_cmt_ph='บอกเราเพิ่ม (ถ้ามี)';THD.fb_send='ส่ง';
 ZH.fb_thanks='感谢您的反馈';ZH.fb_hs_ph='正确的编码（如知道）';ZH.fb_cmt_ph='补充说明（选填）';ZH.fb_send='发送';
 EN.privacy_link='Privacy policy';
+EN.wel_t='Ask about Thai HS codes and get the duty rates with the answer';EN.wel_lead='Say what the product is, what it is made of and what it is used for, and you get the best-fitting 8-digit code.';EN.wel_1='Codes and duty rates come from the Thai Customs official tariff base (ITD HS2022), with a code check under every answer';EN.wel_2='China FTA rates (ACFTA Form E, RCEP) and the agencies whose permits you need';EN.wel_3='Attach product photos, invoices or Excel/PDF files and the details are read for you';EN.wel_eg_t='A question that gets a precise answer';EN.wel_eg='Portable Bluetooth speaker, 2 speakers in one enclosure, rechargeable battery, imported from China: which HS code and how much duty?';EN.wel_cta='Log in to start asking';EN.msg_label='Question';
+ZH.wel_t='查询泰国海关HS编码，答案附带关税税率';ZH.wel_lead='说明商品是什么、用什么材料、做什么用，系统会找出最匹配的8位编码。';ZH.wel_1='编码和税率依据泰国海关官方税则库（ITD HS2022），每个答案下方都有编码核对';ZH.wel_2='中国FTA税率（ACFTA Form E、RCEP）以及需要申请许可证的机构';ZH.wel_3='可上传商品图片、发票或Excel/PDF文件，系统会读取详情';ZH.wel_eg_t='能得到准确答案的提问示例';ZH.wel_eg='便携式蓝牙音箱，一个箱体内有2个扬声器，可充电，从中国进口：HS编码是什么？关税多少？';ZH.wel_cta='登录后开始提问';ZH.msg_label='问题';
 ZH.privacy_link='隐私政策';
 const origTitle=document.title;
 function lang(){try{const v=localStorage.getItem('tc-lang');return v==='en'||v==='zh'?v:'th';}catch(e){return 'th';}}
@@ -228,15 +275,23 @@ try{localStorage.setItem('tc-lang',lg);}catch(e){}
 if(loggedIn)loadPackages();}
 function toggleLang(){applyLang(nextLang(lang()));}
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function mdTable(rows){const cells=r=>r.replace(/^\s*\|/,'').replace(/\|\s*$/,'').split('|').map(c=>c.trim());
+const sep=rows.length>1&&/^\s*\|?\s*:?-{2,}/.test(rows[1]);const head=sep?cells(rows[0]):null;const body=rows.slice(sep?2:0);
+return '<div class="tbl"><table>'+(head?'<thead><tr>'+head.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead>':'')+'<tbody>'+body.map(r=>'<tr>'+cells(r).map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';}
 function md(src){let h=esc(src);
 h=h.replace(/`([^`]+)`/g,'<code>$1</code>');
+h=h.replace(/(^|[^\w\/=.:%-])(\d{4}\.\d{2}(?:\.\d{2})?)(?![\w.]*\d)/g,'$1<span class="hs">$2</span>');
 h=h.replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
 h=h.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
-const lines=h.split('\n');let out='',inUL=false,inOL=false;
-const close=()=>{if(inUL){out+='</ul>';inUL=false;}if(inOL){out+='</ol>';inOL=false;}};
+const lines=h.split('\n');let out='',inUL=false,inOL=false,tbl=[];
+const flushT=()=>{if(tbl.length){out+=mdTable(tbl);tbl=[];}};
+const close=()=>{flushT();if(inUL){out+='</ul>';inUL=false;}if(inOL){out+='</ol>';inOL=false;}};
 for(const ln of lines){let m;
+if(/^\s*\|.*\|\s*$/.test(ln)){if(inUL){out+='</ul>';inUL=false;}if(inOL){out+='</ol>';inOL=false;}tbl.push(ln);continue;}
+flushT();
+if(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(ln)){close();out+='<hr>';continue;}
 if(m=ln.match(/^\s*###\s+(.*)/)){close();out+='<h4>'+m[1]+'</h4>';continue;}
-if(m=ln.match(/^\s*##\s+(.*)/)){close();out+='<p><strong>'+m[1]+'</strong></p>';continue;}
+if(m=ln.match(/^\s*#{1,2}\s+(.*)/)){close();out+='<h3>'+m[1]+'</h3>';continue;}
 if(m=ln.match(/^\s*[-*]\s+(.*)/)){if(inOL){out+='</ol>';inOL=false;}if(!inUL){out+='<ul>';inUL=true;}out+='<li>'+m[1]+'</li>';continue;}
 if(m=ln.match(/^\s*\d+[.)]\s+(.*)/)){if(inUL){out+='</ul>';inUL=false;}if(!inOL){out+='<ol>';inOL=true;}out+='<li>'+m[1]+'</li>';continue;}
 close();if(ln.trim())out+='<p>'+ln+'</p>';}
@@ -265,7 +320,9 @@ function showEmptyIfNeeded(){const e=document.getElementById('empty');
 e.style.display=(loggedIn&&document.getElementById('thread').children.length===0)?'block':'none';}
 function fillEx(btn){msg.value=btn.textContent;msg.focus();updateCount();}
 function updateCount(){const n=msg.value.length;count.textContent=n?(n+' '+T('chars')):'';}
+function goLogin(){const c=document.getElementById('authcard');c.scrollIntoView({behavior:'smooth',block:'center'});const b=c.querySelector('button');if(b)b.focus({preventScroll:true});}
 function setLoggedIn(on){loggedIn=on;document.body.classList.toggle('in',on);
+document.getElementById('welcome').style.display=on?'none':'block';
 document.getElementById('authcard').style.display=on?'none':'block';
 document.getElementById('composer').style.display=on?'block':'none';
 document.getElementById('topupcard').style.display=on?'block':'none';
