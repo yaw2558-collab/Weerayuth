@@ -269,6 +269,13 @@ def _sub_title(raw: str) -> str:
   return titles.get(raw[:6], "") or titles.get(raw[:4], "")
 
 
+def known_subheading(code6: str) -> bool:
+  """True when a 6-digit HS2022 subheading has lines in the ITD base."""
+  return len(code6) == 6 and code6.isdigit() and any(
+    ln["raw"].startswith(code6) for ln in _load()["by_head"].get(code6[:4], [])
+  )
+
+
 def _slim(line: dict) -> dict:
   return {
     "hs": line["c"],
@@ -405,20 +412,67 @@ _ASCII_TERM = re.compile(r"^[a-z0-9 .\-]+$")
 _THAI_TAIL = re.compile(r"[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]")
 
 
+@lru_cache(maxsize=1)
+def _thai_index() -> dict[str, tuple[str, ...]]:
+  """Non-ASCII lexicon terms grouped by first character, longest first."""
+  idx: dict[str, list[str]] = {}
+  for term in _LEX_TERMS:
+    if not _ASCII_TERM.match(term):
+      idx.setdefault(term[0], []).append(term)
+  return {k: tuple(v) for k, v in idx.items()}
+
+
 def _lexicon_hits(text: str) -> list[tuple[str, tuple[str, ...]]]:
   """Product terms found in text, most specific first, as (term, codes).
 
-  Each match consumes its characters, so a generic word inside a longer
-  matched term never fires on its own. ASCII terms need word boundaries.
+  Thai terms are matched leftmost-longest: scanning left to right, the
+  longest term that starts at a position claims its characters. Thai puts
+  the head noun first, so "เคสโทรศัพท์มือถือ" is a case (เคสโทรศัพท์ at 0)
+  and not a phone (โทรศัพท์มือถือ starts later and overlaps it). Generic
+  words are matched in a second pass, only on characters no specific term
+  claimed, so a generic word never blocks a specific one that overlaps it.
   A Thai match cannot end where the next character is a vowel sign or tone
-  mark (that means the word goes on: "ชา" in "ชาร์จ"). Generic words count
-  only when nothing more specific matched.
+  mark (that means the word goes on: "ชา" in "ชาร์จ"). ASCII terms need
+  word boundaries. Generic words count only when nothing more specific
+  matched.
   """
   low = (text or "").lower()
   used = [False] * len(low)
   hits: list[tuple[int, str]] = []
+  seen: set[str] = set()
+  index = _thai_index()
+
+  def thai_pass(allow_generic: bool) -> None:
+    i = 0
+    while i < len(low):
+      if used[i]:
+        i += 1
+        continue
+      chosen = None
+      for term in index.get(low[i], ()):
+        if (term in _LEX_GENERIC) != allow_generic:
+          continue
+        j = i + len(term)
+        if low.startswith(term, i) and not any(used[i:j]) and not (
+          j < len(low) and _THAI_TAIL.match(low[j])
+        ):
+          chosen = term
+          break
+      if chosen is None:
+        i += 1
+        continue
+      j = i + len(chosen)
+      for k in range(i, j):
+        used[k] = True
+      if chosen not in seen:
+        seen.add(chosen)
+        hits.append((i, chosen))
+      i = j
+
+  thai_pass(False)
   for term in _LEX_TERMS:
-    ascii_term = bool(_ASCII_TERM.match(term))
+    if not _ASCII_TERM.match(term):
+      continue
     start = 0
     while True:
       i = low.find(term, start)
@@ -428,15 +482,13 @@ def _lexicon_hits(text: str) -> list[tuple[str, tuple[str, ...]]]:
       start = i + 1
       if any(used[i:j]):
         continue
-      if ascii_term:
-        if (i > 0 and low[i - 1].isalnum()) or (j < len(low) and low[j].isalnum()):
-          continue
-      elif j < len(low) and _THAI_TAIL.match(low[j]):
+      if (i > 0 and low[i - 1].isalnum()) or (j < len(low) and low[j].isalnum()):
         continue
       for k in range(i, j):
         used[k] = True
       hits.append((i, term))
       break  # one occurrence per term is enough
+  thai_pass(True)
   hits = [h for h in hits if h[1] not in _NOT_PRODUCT]
   specific = [h for h in hits if h[1] not in _LEX_GENERIC]
   chosen = specific or hits
@@ -505,8 +557,20 @@ def _state_score(code_or_raw: str, text: str) -> int:
   title = _sub_title(code_or_raw).lower() if len(code_or_raw) >= 6 else (
     _load()["titles"].get(code_or_raw[:4], "").lower()
   )
+  title = title.replace("whether or not ", "")  # neutral, covers both
   low = (text or "").lower()
-  return sum(1 for w, en in _STATE_WORDS.items() if w in low and en in title)
+  score = 0
+  for w, en in _STATE_WORDS.items():
+    if w not in low:
+      continue
+    # "Coffee; not roasted" must not count as roasted, and a question that
+    # says "ไม่คั่ว" / "not roasted" asks for the negated title.
+    neg_q = ("ไม่" + w) in low or ("not " + w) in low
+    pos_t = re.search(r"(?<!not )\b" + en, title) is not None
+    neg_t = ("not " + en) in title
+    if (neg_q and neg_t) or (not neg_q and pos_t):
+      score += 1
+  return score
 
 
 def _rank_by_state(codes, text):
@@ -562,13 +626,18 @@ def _en_subheadings(message: str, top: int = 3) -> list[str]:
   return [c for sc, c in scored[:top] if sc >= best * 0.75]
 
 
+_HINT_LINES = (3, 2, 2, 1)  # lines per proposed family, in proposal order
+
+
 def _collect(
-  message: str, max_lines: int, file_text: str = ""
+  message: str, max_lines: int, file_text: str = "",
+  hint_codes: tuple[str, ...] = (),
 ) -> list[dict]:
   """Collect up to max_lines slim tariff lines for a message (deterministic).
 
   Fill order:
   1. explicit HS digits in the message, exact first;
+  1b. families proposed by the model (hs_proposer.py), a few lines each;
   2. product lexicon (lexicon.py): everyday words -> the HS families they
      are classified in, pulling the real 8-digit lines of each family;
   3. English questions: subheadings whose official HS2022 title matches;
@@ -595,6 +664,10 @@ def _collect(
     raw = m.group(1) + m.group(2) + (m.group(3) or "")
     for line in lookup_tariff(raw).get("lines", [])[:4]:
       _take(line)
+  # Phase 1b: model-proposed 6-digit families (already checked to exist).
+  for n, code in zip(_HINT_LINES, hint_codes):
+    for line in _family_lines(code, scan, n):
+      _take(_slim(line))
   # Phase 2: product lexicon. Thai hits may come from the file too; ASCII
   # hits only from the message (see docstring).
   hits = [
@@ -721,13 +794,16 @@ def _valid_subdivisions(collected: list[dict], priority: int) -> str:
 
 
 def retrieve_context(
-  message: str, max_lines: int = 16, file_text: str = ""
+  message: str, max_lines: int = 16, file_text: str = "",
+  hint_codes: tuple[str, ...] | list[str] = (),
 ) -> str:
   """ดึงพิกัดที่เกี่ยวข้องจากคำถาม (+ข้อความในไฟล์แนบ) เพื่อแนบเป็น context.
 
   Returns a formatted block ("" when nothing matches). Deterministic, $0.
   """
-  lines, priority = _collect(message, max_lines, file_text=file_text)
+  lines, priority = _collect(
+    message, max_lines, file_text=file_text, hint_codes=tuple(hint_codes)
+  )
   if not lines:
     return ""
   body = "\n".join(_fmt_line(line, ctx=True) for line in lines)
@@ -741,13 +817,16 @@ def retrieve_context(
 
 
 def format_candidates(
-  message: str, max_lines: int = 8, lang: str = "th", file_text: str = ""
+  message: str, max_lines: int = 8, lang: str = "th", file_text: str = "",
+  hint_codes: tuple[str, ...] | list[str] = (),
 ) -> str:
   """User-facing ITD candidate lines for the breaker fallback ($0, no model).
 
   "" when nothing matches (caller then uses the generic fallback text).
   """
-  lines, _ = _collect(message, max_lines, file_text=file_text)
+  lines, _ = _collect(
+    message, max_lines, file_text=file_text, hint_codes=tuple(hint_codes)
+  )
   if not lines:
     return ""
   return "\n".join(_fmt_line(line, lang) for line in lines)
@@ -917,3 +996,90 @@ def format_lookup_lines(codes: list[str]) -> str:
       continue
     rows.append(_fmt_line(r["lines"][0]))
   return "\n".join(rows)
+
+
+# --- Public HS search (free web search box; no model, deterministic) -------
+
+_PUBLIC_MAX = 30
+
+
+def _public_line(line: dict) -> dict:
+  """A tariff line for the web search box: official text + rates."""
+  if "hs" not in line:
+    line = _slim(line)
+  fta = line["fta"] or {}
+  rcep = [v for k, v in fta.items() if k.startswith("R") and len(k) == 3]
+  return {
+    "hs": line["hs"],
+    "th": line["th"],
+    "en": line["en"],
+    "heading": line["parent"],
+    "sub_en": line["sub_en"],
+    "mfn": line["mfn"],
+    "mfn_note": line["mfn_note"],
+    "wto": line["wto"],
+    "acfta": fta.get("ACN"),
+    "rcep_min": min(rcep) if rcep else None,
+    "rcep_max": max(rcep) if rcep else None,
+    "section12": line["section12"],
+    "permits": line["permits"] or [],
+  }
+
+
+def public_search(query: str, limit: int = 20) -> dict:
+  """Tariff lines for a free-text query or an HS code (web search box).
+
+  Digits (4-8, dots/spaces allowed) look the code up; anything else runs
+  the same deterministic retrieval the chat uses. The result always comes
+  from the ITD base; nothing is generated.
+  """
+  q = (query or "").strip()[:200]
+  try:
+    n = max(1, min(int(limit), _PUBLIC_MAX))
+  except (TypeError, ValueError):
+    n = 20
+  digits = re.sub(r"[\s.\-]", "", q)
+  if digits.isdigit() and 4 <= len(digits) <= 10:
+    r = lookup_tariff(digits[:8])
+    lines = r.get("lines", [])
+    if r.get("match") == "prefix" and r.get("count", 0) > len(lines):
+      t = _load()
+      lines = [_slim(ln) for ln in t["by_head"].get(digits[:4], [])
+               if ln["raw"].startswith(digits[:8])][:n]
+    return {
+      "query": q,
+      "mode": "code",
+      "match": r.get("match", "none"),
+      "count": r.get("count", len(lines)),
+      "lines": [_public_line(ln) for ln in lines[:n]],
+    }
+  if len(q) < 2:
+    return {"query": q, "mode": "text", "match": "none", "count": 0, "lines": []}
+  lines, _ = _collect(q, max(n, 16))
+  lines = lines[:n]
+  return {
+    "query": q,
+    "mode": "text",
+    "match": "found" if lines else "none",
+    "count": len(lines),
+    "lines": [_public_line(ln) for ln in lines],
+  }
+
+
+def code_family(code: str) -> dict:
+  """All real 8-digit lines in a code's 6-digit subheading, for comparing
+  neighbours before choosing (web search box). Official titles included."""
+  digits = re.sub(r"\D", "", code or "")[:8]
+  if len(digits) < 6:
+    return {"error": "need at least 6 digits"}
+  t = _load()
+  fam = [ln for ln in t["by_head"].get(digits[:4], [])
+         if ln["raw"].startswith(digits[:6])]
+  return {
+    "subheading": f"{digits[:4]}.{digits[4:6]}",
+    "heading": f"{digits[:4]}",
+    "heading_en": t["titles"].get(digits[:4], ""),
+    "subheading_en": t["titles"].get(digits[:6], ""),
+    "heading_th": _HEADING_DESC.get(digits[:4], ""),
+    "lines": [_public_line(ln) for ln in fam],
+  }

@@ -55,6 +55,9 @@ from thai_customs_agent.tariff_tools import format_candidates
 from thai_customs_agent.tariff_tools import format_lookup_lines
 from thai_customs_agent.tariff_tools import format_verify_box
 from thai_customs_agent.tariff_tools import retrieve_context
+from thai_customs_agent.hs_proposer import propose_hs
+from thai_customs_agent.tariff_tools import code_family
+from thai_customs_agent.tariff_tools import public_search
 
 APP_NAME = "thai_customs_agent"
 PROJECT = os.environ.get("GOOGLE_CLOUD_PROJECT", "glowing-magnet-330507")
@@ -78,7 +81,7 @@ NEW_USER_BONUS = 30  # 3 free trial queries
 RATE_LIMIT_S = 20
 MAX_FILE_MB = 20
 MAX_TEXT_CHARS = 100_000
-CACHE_VERSION = "v9"  # v9: product lexicon + HS2022 subheading titles in context
+CACHE_VERSION = "v10"  # v10: model-proposed HS families + leftmost-longest lexicon
 CACHE_TTL_S = 30 * 24 * 3600  # cached answers stay servable for 30 days
 
 # Guardrails (2026-10-12): vague questions used to spiral into dozens of
@@ -427,6 +430,40 @@ def _extract_text(filename: str, data: bytes) -> tuple[str, str]:
 @app.get("/healthz")
 def healthz():
   return {"ok": True}
+
+
+# Free HS search box: deterministic ITD lookups, no login, no model, no
+# credits. A per-IP window keeps scrapers from hammering the instance.
+_TARIFF_RATE = 40  # requests per IP per minute
+_tariff_hits: dict[str, list[float]] = {}
+
+
+def _tariff_rate(request: Request) -> None:
+  ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+  ip = ip or (request.client.host if request.client else "?")
+  now_ts = time.time()
+  hits = [t for t in _tariff_hits.get(ip, []) if now_ts - t < 60]
+  if len(hits) >= _TARIFF_RATE:
+    raise HTTPException(429, "too_many_requests")
+  hits.append(now_ts)
+  _tariff_hits[ip] = hits
+  if len(_tariff_hits) > 5000:
+    _tariff_hits.clear()
+
+
+@app.get("/tariff/search")
+def tariff_search(request: Request, q: str = "", limit: int = 20):
+  _tariff_rate(request)
+  return public_search(q, limit)
+
+
+@app.get("/tariff/family/{code}")
+def tariff_family(code: str, request: Request):
+  _tariff_rate(request)
+  r = code_family(code)
+  if "error" in r:
+    raise HTTPException(400, r["error"])
+  return r
 
 
 @app.get("/")
@@ -1248,24 +1285,32 @@ async def chat(
   # Attachment runs used to skip retrieval entirely, so the model grounded
   # blindly on file-only questions (fixture xlsx spirals). file_text feeds
   # Thai-keyword phases only (no digit/EN mining — prices and company names).
-  tctx = retrieve_context(message, file_text=file_text)
-  if file_text:
-    # Supplier files often carry foreign HS codes the model would headline
-    # as the Thai answer — ban fakes with a deterministic per-code verdict.
-    verdicts = attachment_code_verdicts(file_text)
+  # Supplier files often carry foreign HS codes the model would headline
+  # as the Thai answer — ban fakes with a deterministic per-code verdict.
+  verdicts = attachment_code_verdicts(file_text) if file_text else ""
+  question_text = text
+
+  def _build_msg(hints=()):
+    ctx = retrieve_context(message, file_text=file_text, hint_codes=hints)
     if verdicts:
-      tctx = f"{tctx}\n\n{verdicts}" if tctx else verdicts
-  if tctx:
-    text = tctx + "\n\n" + (text if attachment is not None else "[คำถาม]\n" + text)
-  directive = _LANG_DIRECTIVE.get(lang)
-  if directive:
-    text = directive + "\n\n" + text
-  parts.append(genai_types.Part(text=text))
+      ctx = f"{ctx}\n\n{verdicts}" if ctx else verdicts
+    body = question_text
+    if ctx:
+      body = ctx + "\n\n" + (
+        body if attachment is not None else "[คำถาม]\n" + body
+      )
+    directive = _LANG_DIRECTIVE.get(lang)
+    if directive:
+      body = directive + "\n\n" + body
+    return ctx, genai_types.Content(
+      role="user", parts=parts + [genai_types.Part(text=body)]
+    )
+
+  tctx, msg = _build_msg()
 
   sid = session_id or f"web-{uuid.uuid4().hex[:12]}"
   await _ensure_session(uid, sid)
 
-  msg = genai_types.Content(role="user", parts=parts)
   wants_sse = bool(accept and "text/event-stream" in accept)
 
   # Free path: vague questions get a template clarification (no model call,
@@ -1349,6 +1394,13 @@ async def chat(
 
         return StreamingResponse(_done_only(), media_type="text/event-stream")
       return payload
+
+  # Paid model run ahead: let a fast model name the product's HS families
+  # so retrieval reaches goods the lexicon does not know (hs_proposer.py).
+  # Proposals are checked against the base; on any failure nothing changes.
+  hints = await propose_hs(message, file_text)
+  if hints:
+    tctx, msg = _build_msg(tuple(hints))
 
   if wants_sse:
     return StreamingResponse(

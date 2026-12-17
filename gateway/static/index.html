@@ -117,6 +117,47 @@ input:focus,textarea:focus{outline:2px solid var(--brand);outline-offset:-1px}
 #welcome li .ic{flex:none;width:26px;height:26px;border-radius:8px;background:rgba(12,74,66,.09);color:var(--brand);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
 #welcome .eg{border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;padding:10px 12px;font-size:14px;margin:0 0 16px}
 #welcome .eg b{display:block;font-size:12.5px;color:var(--accent);margin-bottom:2px}
+.tabs{display:flex;gap:4px;background:#e2e7e0;border-radius:11px;padding:4px;margin-bottom:12px}
+.tab{flex:1;background:transparent;border:none;color:var(--muted);font-weight:600;border-radius:8px;padding:9px 10px;display:flex;gap:6px;align-items:center;justify-content:center}
+.tab:hover{filter:none;color:var(--ink)}
+.tab[aria-selected=true]{background:#fff;color:var(--brand);box-shadow:var(--shadow)}
+.tab .free{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:1px 7px}
+#searchpane{display:none}
+body.search #searchpane{display:block}
+body.search #askpane{display:none}
+.sbox{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow)}
+.sbox h2{font-family:Prompt,system-ui,sans-serif;font-size:18px;line-height:1.35;margin:0 0 2px}
+.sbox .lead{color:var(--muted);font-size:13.5px;margin:0 0 12px}
+.sform{display:flex;gap:8px}
+.sform input{flex:1;font-size:15px;padding:11px 13px}
+.sform button{white-space:nowrap}
+.sex{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.sex .hint{margin-right:2px}
+.sex .chip{padding:5px 11px;font-size:12.5px}
+#sstatus{font-size:13px;color:var(--muted);margin:14px 2px 8px}
+#sresults{display:flex;flex-direction:column;gap:10px}
+.tline{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:var(--shadow)}
+.tline .top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.tline .code{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:17px;color:var(--brand);letter-spacing:.2px}
+.tline .head{font-size:12px;color:var(--brand);background:rgba(12,74,66,.08);border-radius:999px;padding:1px 9px}
+.tline .th{font-weight:600;margin-top:2px}
+.tline .en{font-size:13px;color:var(--muted)}
+.tline .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.tline .sub b{font-family:ui-monospace,Consolas,monospace;font-weight:600;color:var(--ink)}
+.rates{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.rate{font-size:12.5px;border:1px solid var(--line);border-radius:7px;padding:3px 8px;background:#fafbf9;font-variant-numeric:tabular-nums}
+.rate b{font-weight:700}
+.rate.mfn{border-color:#9cc3bb;background:#eef6f4}
+.rate.zero b{color:#16794b}
+.permit{font-size:12.5px;color:var(--muted);margin-top:6px}
+.tacts{display:flex;gap:14px;margin-top:8px;flex-wrap:wrap}
+.tacts .linkbtn{font-size:13px}
+.fam{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.fam .ft{font-size:12.5px;color:var(--muted);margin-bottom:4px}
+.fam tr.cur td{background:#eef6f4!important;font-weight:600}
+.fam td.c{font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
+.snote{font-size:12.5px;color:var(--muted);margin:12px 2px 0;line-height:1.55}
+#welcome .alt{margin-left:8px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 footer{margin-top:24px;font-size:13px;color:var(--muted);text-align:center}
 footer a{color:var(--brand)}
@@ -128,6 +169,8 @@ footer a{color:var(--brand)}
 }
 @media (max-width:560px){
 .wrap{padding:0 12px 16px}
+.sform{flex-direction:column}
+.tab{padding:8px 6px;font-size:13.5px}
 .top .wrap{gap:8px}
 .top img{width:34px;height:34px}
 .brand .t{font-size:15.5px}
@@ -157,6 +200,31 @@ input[type=text],input[type=email],input[type=password],textarea{font-size:16px}
 
 <div class="wrap"><div class="layout">
 <main>
+<div class="tabs" role="tablist" aria-label="mode">
+<button class="tab" role="tab" id="tab-ask" aria-selected="true" aria-controls="askpane" onclick="setTab('ask')"><span data-i18n="tab_ask">ถาม AI</span></button>
+<button class="tab" role="tab" id="tab-search" aria-selected="false" aria-controls="searchpane" onclick="setTab('search')"><span data-i18n="tab_search">ค้นหาพิกัด</span><span class="free" data-i18n="free">ฟรี</span></button>
+</div>
+<section id="searchpane" role="tabpanel" aria-labelledby="tab-search">
+<div class="sbox">
+<h2 data-i18n="s_t">ค้นหาพิกัดจากฐานพิกัดกรมศุลกากร</h2>
+<p class="lead" data-i18n="s_lead">พิมพ์ชื่อสินค้าหรือรหัส HS เพื่อดูรหัส 8 หลักที่มีอยู่จริงพร้อมอัตราอากร ฟรี ไม่ต้องเข้าสู่ระบบ</p>
+<form class="sform" onsubmit="event.preventDefault();doSearch()">
+<label for="sq" class="sr" data-i18n="s_label">ชื่อสินค้าหรือรหัส HS</label>
+<input type="text" id="sq" autocomplete="off" maxlength="200" data-i18n-ph="s_ph" placeholder="เช่น ลำโพงบลูทูธ, เสื้อยืดผ้าฝ้าย, 8518.22">
+<button type="submit" id="sbtn" data-i18n="s_btn">ค้นหา</button>
+</form>
+<div class="sex"><span class="hint" data-i18n="s_try">ลอง:</span>
+<button type="button" class="chip" onclick="quickSearch(this)" data-i18n="s_ex1">ลำโพงบลูทูธ</button>
+<button type="button" class="chip" onclick="quickSearch(this)" data-i18n="s_ex2">กาแฟคั่ว</button>
+<button type="button" class="chip" onclick="quickSearch(this)" data-i18n="s_ex3">รองเท้าผ้าใบ</button>
+<button type="button" class="chip" onclick="quickSearch(this)">8517.13</button>
+</div>
+</div>
+<div id="sstatus" aria-live="polite"></div>
+<div id="sresults"></div>
+<p class="snote" data-i18n="s_note">ข้อมูลจากฐานพิกัดทางการของกรมศุลกากร (ITD, HS2022) อัตราอาจเปลี่ยนตามประกาศภายหลัง ผลการค้นหาเป็นรายการให้เทียบ ไม่ใช่คำวินิจฉัย หากต้องการผลผูกพันให้ยื่นขอ Advance Ruling หรือโทร 1164</p>
+</section>
+<div id="askpane" role="tabpanel" aria-labelledby="tab-ask">
 <div id="banner"></div>
 <section id="welcome">
 <h2 data-i18n="wel_t">ถามพิกัดศุลกากรไทย ได้คำตอบพร้อมอัตราอากร</h2>
@@ -167,7 +235,7 @@ input[type=text],input[type=email],input[type=password],textarea{font-size:16px}
 <li><span class="ic">3</span><span data-i18n="wel_3">แนบรูปสินค้า อินวอยซ์ หรือไฟล์ Excel/PDF ได้ ระบบอ่านรายละเอียดให้</span></li>
 </ul>
 <div class="eg"><b data-i18n="wel_eg_t">ตัวอย่างคำถามที่ได้คำตอบแม่น</b><span data-i18n="wel_eg">ลำโพงบลูทูธแบบพกพา มีลำโพง 2 ตัวในกล่องเดียว ชาร์จแบตได้ นำเข้าจากจีน พิกัดอะไร เสียอากรเท่าไหร่</span></div>
-<button onclick="goLogin()" data-i18n="wel_cta">เข้าสู่ระบบเพื่อเริ่มถาม</button>
+<button onclick="goLogin()" data-i18n="wel_cta">เข้าสู่ระบบเพื่อเริ่มถาม</button><button class="ghost alt" onclick="setTab('search')" data-i18n="wel_search">ลองค้นหาพิกัดฟรี</button>
 </section>
 <div id="thread"></div>
 <div id="empty" style="display:none">
@@ -190,6 +258,7 @@ input[type=text],input[type=email],input[type=password],textarea{font-size:16px}
 <button class="accent" id="sendbtn" onclick="send()" data-i18n="send">ส่ง · 10 เครดิต</button>
 </div>
 </div></div>
+</div>
 </main>
 
 <aside class="side-col">
@@ -272,7 +341,7 @@ document.querySelectorAll('[data-i18n-alt]').forEach(el=>{if(el.dataset.ioalt==n
 document.title=D?D._title:origTitle;document.documentElement.setAttribute('lang',lg==='zh'?'zh-CN':lg);
 langbtn.textContent=langLabel(lg);
 try{localStorage.setItem('tc-lang',lg);}catch(e){}
-if(loggedIn)loadPackages();}
+if(loggedIn)loadPackages();rerenderSearch();}
 function toggleLang(){applyLang(nextLang(lang()));}
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function mdTable(rows){const cells=r=>r.replace(/^\s*\|/,'').replace(/\|\s*$/,'').split('|').map(c=>c.trim());
@@ -331,7 +400,7 @@ document.getElementById('creditpill').style.display=on?'inline':'none';
 document.getElementById('logoutbtn').style.display=on?'inline':'none';
 if(!on){document.getElementById('consentbox').style.display='none';document.getElementById('useremail').textContent='';}
 showEmptyIfNeeded();}
-auth.onAuthStateChanged(u=>{setLoggedIn(!!u);if(u)loadMe();});
+auth.onAuthStateChanged(u=>{setLoggedIn(!!u);if(u){loadMe();try{const dr=sessionStorage.getItem('tc-draft');if(dr){sessionStorage.removeItem('tc-draft');msg.value=dr;updateCount();}}catch(e){}}});
 async function api(path,opts={}){const t=await auth.currentUser.getIdToken();opts.headers=Object.assign({},opts.headers,{Authorization:'Bearer '+t});const r=await fetch(path,opts);if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,160));return r.json();}
 async function googleLogin(){autherr.textContent='';try{const r=await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());if(r.additionalUserInfo&&r.additionalUserInfo.isNewUser)gtag('event','conversion',{'send_to':'AW-955537182/h2sSCOXF4JYdEJ6u0ccD','value':1.0,'currency':'THB'});}catch(e){autherr.textContent=T('err')+e.message;}}
 async function emailLogin(){const e=email.value.trim();if(!e){autherr.textContent=T('need_email');return;}autherr.textContent='';try{await auth.signInWithEmailAndPassword(e,pw.value);}catch(err){autherr.textContent=T('err')+err.message;}}
@@ -383,7 +452,64 @@ msg.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDef
 if(q==='success'){banner(T('topup_ok'),'ok');const v=parseFloat(p.get('thb'));gtag('event','conversion',{'send_to':'AW-955537182/nLmRCITz35YdEJ6u0ccD','value':isNaN(v)?1.0:v,'currency':'THB'});}
 else if(q==='cancel')banner(T('topup_cancel'),'warn');
 if(q)history.replaceState(null,'',location.pathname);})();
+EN.tab_ask='Ask AI';EN.tab_search='HS code search';EN.free='Free';EN.s_t='Search the Thai Customs tariff base';EN.s_lead='Type a product name or an HS code to see the real 8-digit codes and their duty rates. Free, no login needed.';EN.s_label='Product name or HS code';EN.s_ph='e.g. Bluetooth speaker, cotton T-shirt, 8518.22';EN.s_btn='Search';EN.s_try='Try:';EN.s_ex1='Bluetooth speaker';EN.s_ex2='roasted coffee';EN.s_ex3='sneakers';EN.s_note='Data from the official Thai Customs tariff base (ITD, HS2022). Rates may change by later notifications. Results are lines to compare, not a ruling; for a binding result apply for an Advance Ruling or call 1164.';EN.wel_search='Try the free HS search';
+EN.s_loading='Searching…';EN.s_none='No matching lines. Try another word (what it is, what it is made of), or ask the AI.';EN.s_found_code='{n} code(s) under {q}';EN.s_found_text='{n} candidate lines for “{q}”. Compare the descriptions and pick the one that fits your goods.';EN.s_more='Show only the first {n}. Narrow by typing more digits.';EN.s_family='Codes in the same subheading';EN.s_family_hide='Hide';EN.s_ask='Ask AI about this code';EN.s_ask_q='Is HS {code} ({d}) right for my product? Product: ';EN.s_permit='Controlling agency:';EN.exempt='0% (exempt)';EN.r_mfn='General rate';EN.s_busy='Too many searches — wait a minute';EN.s_family_t='{sub} — {en}';
+ZH.tab_ask='问AI';ZH.tab_search='HS编码查询';ZH.free='免费';ZH.s_t='查询泰国海关税则库';ZH.s_lead='输入商品名称或HS编码，查看实际存在的8位编码及税率。免费，无需登录。';ZH.s_label='商品名称或HS编码';ZH.s_ph='例如 蓝牙音箱、纯棉T恤、8518.22';ZH.s_btn='查询';ZH.s_try='试试：';ZH.s_ex1='ลำโพงบลูทูธ';ZH.s_ex2='กาแฟคั่ว';ZH.s_ex3='รองเท้าผ้าใบ';ZH.s_note='数据来自泰国海关官方税则库（ITD，HS2022）。税率可能因后续公告而变动。结果仅供比对，不构成裁定；如需具有法律效力的结论，请申请预裁定 (Advance Ruling) 或致电1164。';ZH.wel_search='试用免费HS查询';
+ZH.s_loading='查询中…';ZH.s_none='没有匹配的税目。请换个说法（是什么、什么材料），或问AI。';ZH.s_found_code='{q} 项下共 {n} 个编码';ZH.s_found_text='“{q}” 的 {n} 个候选税目。请比对描述，选出与商品相符的一项。';ZH.s_more='仅显示前 {n} 个，输入更多位数可缩小范围。';ZH.s_family='同一子目下的编码';ZH.s_family_hide='收起';ZH.s_ask='就此编码问AI';ZH.s_ask_q='HS {code}（{d}）适用于我的商品吗？商品：';ZH.s_permit='管制机构：';ZH.exempt='0%（免税）';ZH.r_mfn='一般税率';ZH.s_busy='查询过于频繁，请稍候一分钟';ZH.s_family_t='{sub} — {en}';
+Object.assign(THD,{s_loading:'กำลังค้นหา…',s_none:'ไม่พบรายการที่ตรง ลองใช้คำอื่น (สินค้าคืออะไร ทำจากอะไร) หรือถาม AI',s_found_code:'พบ {n} รหัสภายใต้ {q}',s_found_text:'{n} รายการที่เป็นไปได้สำหรับ “{q}” เทียบคำอธิบายแล้วเลือกรายการที่ตรงกับสินค้า',s_more:'แสดง {n} รายการแรก พิมพ์เลขเพิ่มเพื่อแคบลง',s_family:'รหัสในประเภทย่อยเดียวกัน',s_family_hide:'ซ่อน',s_ask:'ถาม AI เรื่องรหัสนี้',s_ask_q:'พิกัด {code} ({d}) ใช้กับสินค้าของฉันได้ไหม สินค้าคือ ',s_permit:'หน่วยงานควบคุม:',exempt:'0% (ยกเว้นอากร)',r_mfn:'อัตราทั่วไป',s_busy:'ค้นหาถี่เกินไป รอสักครู่',s_family_t:'{sub} — {en}'});
+function fmtT(k,o){return T(k).replace(/\{(\w+)\}/g,(m,x)=>o[x]!=null?o[x]:m);}
+function setTab(t,noFocus){document.body.classList.toggle('search',t==='search');
+document.getElementById('tab-ask').setAttribute('aria-selected',t==='ask');document.getElementById('tab-search').setAttribute('aria-selected',t==='search');
+try{localStorage.setItem('tc-tab',t);}catch(e){}
+if(t==='search'&&!noFocus)setTimeout(()=>sq.focus(),0);}
+function pct(v){return (Math.round(v*100)/100)+'%';}
+function mfnTxt(l){if(l.mfn_note==='exempt'||l.mfn===0)return T('exempt');if(l.mfn==null)return l.mfn_note||'-';return pct(l.mfn);}
+function rateBadges(l){const b=[];const z=l.mfn_note==='exempt'||l.mfn===0;
+b.push('<span class="rate mfn'+(z?' zero':'')+'">MFN <b>'+esc(mfnTxt(l))+'</b></span>');
+if(l.acfta!=null)b.push('<span class="rate'+(l.acfta===0?' zero':'')+'">ACFTA (Form E) <b>'+pct(l.acfta)+'</b></span>');
+if(l.rcep_min!=null)b.push('<span class="rate'+(l.rcep_max===0?' zero':'')+'">RCEP <b>'+(l.rcep_min===l.rcep_max?pct(l.rcep_min):pct(l.rcep_min)+'–'+pct(l.rcep_max))+'</b></span>');
+if(l.wto!=null)b.push('<span class="rate">WTO <b>'+pct(l.wto)+'</b></span>');
+return '<div class="rates">'+b.join('')+'</div>';}
+function descOf(l){const d=(l.th||'').trim();const g=!d||/^อื่น ?ๆ$/.test(d)||d==='สำหรับทำพันธุ์';return g&&l.heading?d+' ['+l.heading+']':(d||l.en||'');}
+function lineCard(l,i){return '<article class="tline" data-hs="'+esc(l.hs)+'">'+
+'<div class="top"><span class="code">'+esc(l.hs)+'</span>'+(l.heading?'<span class="head">'+esc(l.heading)+'</span>':'')+'</div>'+
+'<div class="th">'+esc(descOf(l))+'</div>'+(l.en&&l.en!==l.th?'<div class="en">'+esc(l.en)+'</div>':'')+
+(l.sub_en?'<div class="sub"><b>HS '+esc(l.hs.slice(0,7))+'</b> '+esc(l.sub_en)+'</div>':'')+
+rateBadges(l)+(l.permits&&l.permits.length?'<div class="permit">'+esc(T('s_permit'))+' '+esc(l.permits.join(', '))+'</div>':'')+
+'<div class="tacts"><button type="button" class="linkbtn" onclick="toggleFamily(this)" aria-expanded="false">'+esc(T('s_family'))+'</button><button type="button" class="linkbtn" onclick="askAbout('+i+')">'+esc(T('s_ask'))+'</button></div>'+
+'<div class="fam" hidden></div></article>';}
+let sLines=[];let sSeq=0;
+async function doSearch(q){q=(q!=null?q:sq.value).trim();if(!q)return;sq.value=q;
+const seq=++sSeq;sstatus.textContent=T('s_loading');sbtn.disabled=true;
+try{const r=await fetch('/tariff/search?q='+encodeURIComponent(q)+'&limit=20');
+if(r.status===429)throw new Error(T('s_busy'));if(!r.ok)throw new Error(r.status);
+const d=await r.json();if(seq!==sSeq)return;sLines=d.lines||[];
+if(!sLines.length){sstatus.textContent=T('s_none');sresults.innerHTML='';}
+else{let st=d.mode==='code'?fmtT('s_found_code',{n:d.count,q:q}):fmtT('s_found_text',{n:sLines.length,q:q});
+if(d.mode==='code'&&d.count>sLines.length)st+=' '+fmtT('s_more',{n:sLines.length});
+sstatus.textContent=st;sresults.innerHTML=sLines.map(lineCard).join('');}
+try{const u=new URL(location.href);u.searchParams.set('q',q);history.replaceState(null,'',u.pathname+u.search);}catch(e){}
+gtag('event','hs_search',{search_term:q.slice(0,60)});}
+catch(e){if(seq===sSeq){sstatus.textContent=T('err')+e.message;}}
+finally{if(seq===sSeq)sbtn.disabled=false;}}
+function rerenderSearch(){if(sLines.length)sresults.innerHTML=sLines.map(lineCard).join('');}
+function quickSearch(btn){doSearch(btn.textContent);}
+async function toggleFamily(btn){const card=btn.closest('.tline');const box=card.querySelector('.fam');
+if(!box.hidden){box.hidden=true;btn.textContent=T('s_family');btn.setAttribute('aria-expanded','false');return;}
+const hs=card.dataset.hs;box.hidden=false;btn.textContent=T('s_family_hide');btn.setAttribute('aria-expanded','true');
+if(box.dataset.loaded)return;box.innerHTML='<div class="ft">'+esc(T('s_loading'))+'</div>';
+try{const r=await fetch('/tariff/family/'+encodeURIComponent(hs.replace(/\./g,'')));if(!r.ok)throw new Error(r.status);const d=await r.json();
+box.innerHTML='<div class="ft">'+esc(fmtT('s_family_t',{sub:d.subheading,en:d.subheading_en||''}))+'</div><div class="tbl"><table><thead><tr><th>HS</th><th></th><th>MFN</th><th>ACFTA</th><th>RCEP</th></tr></thead><tbody>'+
+d.lines.map(l=>'<tr'+(l.hs===hs?' class="cur"':'')+'><td class="c">'+esc(l.hs)+'</td><td>'+esc(descOf(l))+'</td><td>'+esc(mfnTxt(l))+'</td><td>'+(l.acfta!=null?pct(l.acfta):'-')+'</td><td>'+(l.rcep_min!=null?(l.rcep_min===l.rcep_max?pct(l.rcep_min):pct(l.rcep_min)+'–'+pct(l.rcep_max)):'-')+'</td></tr>').join('')+'</tbody></table></div>';box.dataset.loaded='1';}
+catch(e){box.innerHTML='<div class="ft">'+esc(T('err')+e.message)+'</div>';}}
+function askAbout(i){const l=sLines[i];if(!l)return;const text=fmtT('s_ask_q',{code:l.hs,d:descOf(l)});setTab('ask',true);
+if(!loggedIn){goLogin();try{sessionStorage.setItem('tc-draft',text);}catch(e){}return;}
+msg.value=text;updateCount();msg.focus();msg.setSelectionRange(text.length,text.length);}
 applyLang(lang());
+(function(){const p=new URLSearchParams(location.search);const q=p.get('q');
+let t='ask';try{t=localStorage.getItem('tc-tab')||'ask';}catch(e){}
+if(q||p.get('tab')==='search'){t='search';}
+setTab(t==='search'?'search':'ask',true);if(q)doSearch(q);})();
 </script>
 </body>
 </html>

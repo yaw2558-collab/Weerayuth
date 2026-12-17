@@ -150,3 +150,48 @@ def test_mobile_layout_rules():
   assert "@media (max-width:560px)" in html
   assert "env(safe-area-inset-bottom)" in html
   assert 'for="msg"' in html  # the question box has a label
+
+
+def test_hs_search_panel_present():
+  html = _index_html()
+  assert 'id="searchpane"' in html and 'id="sq"' in html
+  assert "/tariff/search?q=" in html and "/tariff/family/" in html
+  assert "setTab('search')" in html
+  assert "EN.tab_search=" in html and "ZH.tab_search=" in html
+
+
+def test_tariff_search_public_text():
+  r = client.get("/tariff/search", params={"q": "ลำโพงบลูทูธ"})
+  assert r.status_code == 200
+  d = r.json()
+  assert d["mode"] == "text"
+  codes = [ln["hs"] for ln in d["lines"]]
+  assert any(c.startswith("8518.21") for c in codes)
+  assert any(c.startswith("8518.22") for c in codes)
+  line = d["lines"][0]
+  for k in ("th", "en", "sub_en", "mfn", "acfta", "rcep_min", "permits"):
+    assert k in line
+
+
+def test_tariff_search_code_and_roasted_order():
+  d = client.get("/tariff/search", params={"q": "8517.13"}).json()
+  assert d["mode"] == "code" and d["lines"][0]["hs"] == "8517.13.00"
+  d = client.get("/tariff/search", params={"q": "roasted coffee"}).json()
+  assert d["lines"][0]["hs"].startswith("0901.21")  # not "not roasted" 0901.11
+
+
+def test_tariff_family():
+  d = client.get("/tariff/family/85182210").json()
+  assert d["subheading"] == "8518.22"
+  assert [ln["hs"] for ln in d["lines"]] == ["8518.22.10", "8518.22.90"]
+  assert client.get("/tariff/family/85").status_code == 400
+
+
+def test_tariff_search_rate_limited(monkeypatch):
+  monkeypatch.setattr(main, "_TARIFF_RATE", 2)
+  main._tariff_hits.clear()
+  h = {"x-forwarded-for": "203.0.113.9"}
+  assert client.get("/tariff/search", params={"q": "กาแฟ"}, headers=h).status_code == 200
+  assert client.get("/tariff/search", params={"q": "กาแฟ"}, headers=h).status_code == 200
+  assert client.get("/tariff/search", params={"q": "กาแฟ"}, headers=h).status_code == 429
+  main._tariff_hits.clear()

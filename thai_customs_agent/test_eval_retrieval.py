@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from thai_customs_agent.eval_cases import CASES, CASES_2
+from thai_customs_agent.eval_cases import CASES, CASES_2, CASES_3, CASES_4
 from thai_customs_agent.lexicon import GENERIC, LEXICON, NOT_PRODUCT
 from thai_customs_agent.tariff_tools import _lexicon_hits, retrieve_context
 
@@ -49,8 +49,21 @@ def test_eval_cases_2_floor():
   assert top3 >= 76, top3
 
 
+def test_eval_cases_3_floor():
+  hit, top3 = _score(CASES_3)
+  assert hit >= 222, hit
+  assert top3 >= 218, top3
+
+
+def test_eval_cases_4_floor():
+  # Unseen set, deterministic path only (no proposer): guards regressions.
+  hit, top3 = _score(CASES_4)
+  assert hit >= 62, hit
+  assert top3 >= 56, top3
+
+
 def test_eval_case_codes_exist():
-  for q, acc in CASES + CASES_2:
+  for q, acc in CASES + CASES_2 + CASES_3 + CASES_4:
     for p in acc:
       assert any(r.startswith(p) for r in _RAW), (q, p)
 
