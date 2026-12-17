@@ -10,7 +10,12 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from .lexicon import GENERIC as _LEX_GENERIC
+from .lexicon import LEXICON as _LEXICON
+from .lexicon import NOT_PRODUCT as _NOT_PRODUCT
+
 _DATA = Path(__file__).parent / "tariff_data" / "tariff_slim.json"
+_EN_TITLES = Path(__file__).parent / "tariff_data" / "hs2022_en.json"
 _MAX_HITS = 20
 
 _HS_RE = re.compile(r"\b(\d{4})\s?\.?\s?(\d{2})(?:\s?\.?\s?(\d{2}))?\b")
@@ -244,13 +249,24 @@ def _load() -> dict:
     ((line["th"] or "").lower(), (line["en"] or "").lower(), line)
     for line in data["lines"]
   ]
+  try:
+    titles = json.loads(_EN_TITLES.read_text(encoding="utf-8"))["titles"]
+  except (OSError, ValueError, KeyError):
+    titles = {}
   return {
     "meta": data["meta"],
     "lines": data["lines"],
     "by_raw": by_raw,
     "by_head": by_head,
     "low": low,
+    "titles": titles,
   }
+
+
+def _sub_title(raw: str) -> str:
+  """Official HS2022 English title of the line's 6-digit subheading."""
+  titles = _load()["titles"]
+  return titles.get(raw[:6], "") or titles.get(raw[:4], "")
 
 
 def _slim(line: dict) -> dict:
@@ -265,6 +281,7 @@ def _slim(line: dict) -> dict:
     "section12": line["sec12"],
     "permits": line["permit"],
     "parent": _HEADING_DESC.get(line["raw"][:4], ""),
+    "sub_en": _sub_title(line["raw"]),
   }
 
 
@@ -355,14 +372,25 @@ def _fmt_rates(line: dict, lang: str = "th") -> str:
   return f"MFN {mfn_s} | WTO {wto_s} | {t['fta']} {fta_s}"
 
 
-def _fmt_line(line: dict, lang: str = "th") -> str:
+_GENERIC_DESC = ("อื่น ๆ", "อื่นๆ", "สำหรับทำพันธุ์", "")
+
+
+def _fmt_line(line: dict, lang: str = "th", ctx: bool = False) -> str:
+  """One tariff line. ctx=True (model context only) appends the official
+  HS2022 English subheading title, so the model can tell apart lines whose
+  Thai text is just "อื่น ๆ" (e.g. 8518.21 vs 8518.22 loudspeakers)."""
   desc = line["th"] or line["en"]
+  generic = desc.strip() in _GENERIC_DESC or desc.strip().lower() == "other"
   parent = line.get("parent") or ""
-  if parent and (
-    desc.strip() in ("อื่น ๆ", "อื่นๆ", "สำหรับทำพันธุ์", "")
-    or desc.strip().lower() == "other"
-  ):
+  sub_en = line.get("sub_en") or ""
+  if generic and parent:
     desc = f"{desc} [{parent}]"
+  elif generic and sub_en and not ctx:
+    desc = f"{desc} [{sub_en}]"
+  if ctx and sub_en:
+    if len(sub_en) > 110:
+      sub_en = sub_en[:107].rstrip(" ,;") + "..."
+    desc = f"{desc} (HS {line['hs'][:7]}: {sub_en})"
   permits = ", ".join(line["permits"]) if line["permits"] else "-"
   plabel = _RATE_TXT.get(lang, _RATE_TXT["th"])["permit"]
   return (
@@ -370,22 +398,189 @@ def _fmt_line(line: dict, lang: str = "th") -> str:
   )
 
 
+# Lexicon terms, longest first, so a specific phrase claims its span before
+# a generic word inside it can ("เครื่องดูดฝุ่น" before "เครื่อง").
+_LEX_TERMS = tuple(sorted(set(_LEXICON) | _NOT_PRODUCT, key=len, reverse=True))
+_ASCII_TERM = re.compile(r"^[a-z0-9 .\-]+$")
+_THAI_TAIL = re.compile(r"[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]")
+
+
+def _lexicon_hits(text: str) -> list[tuple[str, tuple[str, ...]]]:
+  """Product terms found in text, most specific first, as (term, codes).
+
+  Each match consumes its characters, so a generic word inside a longer
+  matched term never fires on its own. ASCII terms need word boundaries.
+  A Thai match cannot end where the next character is a vowel sign or tone
+  mark (that means the word goes on: "ชา" in "ชาร์จ"). Generic words count
+  only when nothing more specific matched.
+  """
+  low = (text or "").lower()
+  used = [False] * len(low)
+  hits: list[tuple[int, str]] = []
+  for term in _LEX_TERMS:
+    ascii_term = bool(_ASCII_TERM.match(term))
+    start = 0
+    while True:
+      i = low.find(term, start)
+      if i < 0:
+        break
+      j = i + len(term)
+      start = i + 1
+      if any(used[i:j]):
+        continue
+      if ascii_term:
+        if (i > 0 and low[i - 1].isalnum()) or (j < len(low) and low[j].isalnum()):
+          continue
+      elif j < len(low) and _THAI_TAIL.match(low[j]):
+        continue
+      for k in range(i, j):
+        used[k] = True
+      hits.append((i, term))
+      break  # one occurrence per term is enough
+  hits = [h for h in hits if h[1] not in _NOT_PRODUCT]
+  specific = [h for h in hits if h[1] not in _LEX_GENERIC]
+  chosen = specific or hits
+  # Thai puts the head noun first ("กล้องติดหน้ารถยนต์" is a camera), so
+  # Thai terms go in order of position. English puts it last ("laptop
+  # bag" is a bag); English hits follow the Thai ones, last word first.
+  chosen.sort(key=lambda h: (
+    bool(_ASCII_TERM.match(h[1])),
+    -h[0] if _ASCII_TERM.match(h[1]) else h[0],
+  ))
+  return [(t, _LEXICON[t]) for _, t in chosen]
+
+
+def _family_lines(code: str, query: str, cap: int) -> list[dict]:
+  """Real 8-digit lines under a 4/6-digit code, at most cap.
+
+  A 6-digit family is small, so all its lines come back (the model picks
+  by description). A 4-digit heading is spread one line per subheading,
+  the ".90 other" tail kept, so every branch of the heading is visible.
+  """
+  t = _load()
+  fam = [ln for ln in t["by_head"].get(code[:4], []) if ln["raw"].startswith(code)]
+  if len(fam) <= cap:
+    return fam
+  q = (query or "").lower()
+
+  def overlap(ln):
+    th = (ln["th"] or "").lower()
+    return -sum(1 for w in re.findall(r"[\u0e00-\u0e7f]{2,}|[a-z]{3,}", th) if w in q)
+
+  if len(code) >= 6:
+    head, tail = fam[:1], fam[-1:]
+    middle = sorted(fam[1:-1], key=overlap)[: max(0, cap - 2)]
+    keep = {id(x) for x in head + middle + tail}
+    return [ln for ln in fam if id(ln) in keep]
+  subs: dict[str, list] = {}
+  for ln in fam:
+    subs.setdefault(ln["raw"][:6], []).append(ln)
+  if any(_state_score(k, q) for k in subs):
+    subs = dict(sorted(subs.items(), key=lambda kv: -_state_score(kv[0], q)))
+  # The last line of each subheading first (".90 other" is usually the
+  # answer), then the first lines while there is room.
+  picks = [grp[-1] for grp in subs.values()]
+  if len(picks) > cap:
+    return picks[: cap - 1] + picks[-1:]
+  for grp in subs.values():
+    if len(picks) >= cap:
+      break
+    if len(grp) > 1:
+      picks.append(grp[0])
+  order = {id(ln): i for i, ln in enumerate(fam)}
+  return sorted(picks, key=lambda ln: (-_state_score(ln["raw"], q), order[id(ln)]))
+
+
+# Condition words in a question and how HS2022 titles say them. Used only to
+# order families and lines; never to drop any.
+_STATE_WORDS = {
+  "แช่แข็ง": "frozen", "แช่เย็น": "chilled", "สด": "fresh", "คั่ว": "roasted",
+  "แห้ง": "dried", "ไร้สาย": "cordless", "ไม่มีสาย": "cordless",
+  "frozen": "frozen", "fresh": "fresh", "roasted": "roasted", "dried": "dried",
+  "ปอร์ตแลนด์": "portland", "portland": "portland", "สำเร็จรูป": "instant",
+}
+
+
+def _state_score(code_or_raw: str, text: str) -> int:
+  title = _sub_title(code_or_raw).lower() if len(code_or_raw) >= 6 else (
+    _load()["titles"].get(code_or_raw[:4], "").lower()
+  )
+  low = (text or "").lower()
+  return sum(1 for w, en in _STATE_WORDS.items() if w in low and en in title)
+
+
+def _rank_by_state(codes, text):
+  return tuple(sorted(codes, key=lambda c: -_state_score(c, text)))
+
+
+# English title index (HS2022 subheadings) for English questions.
+_EN_TOKEN = re.compile(r"[a-z]{3,}")
+
+
+@lru_cache(maxsize=1)
+def _en_index() -> dict:
+  titles = _load()["titles"]
+  docs: dict[str, set] = {}
+  df: dict[str, int] = {}
+  for code, title in titles.items():
+    if len(code) != 6:
+      continue
+    toks = {w.rstrip("s") for w in _EN_TOKEN.findall(title.lower())}
+    docs[code] = toks
+    for w in toks:
+      df[w] = df.get(w, 0) + 1
+  return {"docs": docs, "df": df, "n": max(1, len(docs))}
+
+
+def _en_subheadings(message: str, top: int = 3) -> list[str]:
+  """6-digit subheadings whose official English title best matches the
+  English words in the message (IDF-weighted overlap)."""
+  import math
+
+  words = [
+    w.rstrip("s") for w in _EN_TOKEN.findall((message or "").lower())
+    if w not in _EN_STOP
+  ]
+  if not words:
+    return []
+  idx = _en_index()
+  df, n = idx["df"], idx["n"]
+  q = {w for w in words if w in df}
+  if not q:
+    return []
+  scored = []
+  for code, toks in idx["docs"].items():
+    common = q & toks
+    if not common:
+      continue
+    score = sum(math.log(n / df[w]) for w in common)
+    scored.append((score, code))
+  scored.sort(key=lambda x: (-x[0], x[1]))
+  if not scored:
+    return []
+  best = scored[0][0]
+  return [c for sc, c in scored[:top] if sc >= best * 0.75]
+
+
 def _collect(
   message: str, max_lines: int, file_text: str = ""
 ) -> list[dict]:
   """Collect up to max_lines slim tariff lines for a message (deterministic).
 
-  Fill order: explicit HS digits, then family pulls (first 3 + last line per
-  mapped heading — the ".90 Other" catch-all is usually last and usually the
-  answer), then keyword substring round-robin for the remaining quota.
-  file_text feeds ONLY the Thai-keyword phases: digits in files are usually
-  prices/years/dimensions (not HS codes), and EN tokens there are mostly
-  noise (company names, addresses) that would each scan the whole book.
+  Fill order:
+  1. explicit HS digits in the message, exact first;
+  2. product lexicon (lexicon.py): everyday words -> the HS families they
+     are classified in, pulling the real 8-digit lines of each family;
+  3. English questions: subheadings whose official HS2022 title matches;
+  4. legacy keyword -> heading map for words the lexicon does not cover
+     (machinery, optical modules);
+  5. Thai / English substring search, only while few lines were found.
+  Returns (lines, priority) where the first `priority` lines came from
+  phases 1-4 (high-evidence families).
+  file_text feeds only the Thai phases: digits in files are usually
+  prices/years/dimensions, and English there is mostly company names.
   """
   def _specific_first(lines):
-    # Short descriptions matching the keyword are usually the most specific
-    # (e.g. "บด" beats "เนื้อที่บดแยกเอากระดูกออก..."). HS-digit buckets keep
-    # code order (exact match already first).
     return sorted(lines, key=lambda line: len(line["th"] + line["en"]))
 
   found: dict[str, dict] = {}
@@ -394,52 +589,92 @@ def _collect(
     if len(found) < max_lines:
       found.setdefault(line["hs"], line)
 
-  # Thai phases scan the message plus any attached-file text; digits and
-  # EN tokens stay message-only (see docstring).
   scan = (message or "") if not file_text else f"{message or ''}\n{file_text}"
-  for _alias, _canon in _SYNONYMS.items():
-    if _alias in scan and _canon not in scan:
-      scan += " " + _canon
   # Phase 1: explicit HS digits, exact first.
   for m in _HS_RE.finditer(message or ""):
     raw = m.group(1) + m.group(2) + (m.group(3) or "")
     for line in lookup_tariff(raw).get("lines", [])[:4]:
       _take(line)
-  # Phase 2: family pulls for mapped keywords (own quota so substring
-  # buckets cannot crowd out the right chapter).
-  fam_quota = min(8, max_lines)
-  for kw in _TH_KEYWORDS:
-    if kw not in scan or kw not in _HEADING_MAP:
-      continue
-    for head in _HEADING_MAP[kw]:
+  # Phase 2: product lexicon. Thai hits may come from the file too; ASCII
+  # hits only from the message (see docstring).
+  hits = [
+    h for h in _lexicon_hits(scan)
+    if not _ASCII_TERM.match(h[0]) or h[0] in (message or "").lower()
+  ]
+  fam_codes: list[str] = []
+  for _term, codes in hits:
+    for code in codes:
+      if code not in fam_codes:
+        fam_codes.append(code)
+  # Within a term, families whose title fits the stated condition (frozen,
+  # roasted, cordless...) go first: "เนื้อวัวแช่แข็ง" is 0202, not 0201.
+  hits = [(t, _rank_by_state(codes, scan)) for t, codes in hits]
+  lex_quota = max_lines - 2 if fam_codes else 0
+  if fam_codes:
+    per = max(2, lex_quota // min(len(fam_codes), 4))
+    for term, codes in hits:
+      # Lines whose own Thai text names the product come first
+      # ("เครื่องดื่มชูกำลัง" is spelled out on 2202.10.20).
+      if not _ASCII_TERM.match(term) and len(term) >= 4:
+        for code in codes:
+          for ln in _load()["by_head"].get(code[:4], []):
+            if ln["raw"].startswith(code) and term in (ln["th"] or ""):
+              if len(found) < lex_quota:
+                _take(_slim(ln))
+      for code in codes:
+        for line in _family_lines(code, scan, per):
+          if len(found) >= lex_quota:
+            break
+          _take(_slim(line))
+  # Phase 3: English subheading titles (message only).
+  if len(found) < max_lines - 2:
+    for code in _en_subheadings(message):
+      for line in _family_lines(code, message, 3):
+        _take(_slim(line))
+  # Phase 4: legacy heading map, for words with no lexicon hit.
+  legacy = [kw for kw in _TH_KEYWORDS if kw in scan]
+  for alias, canon in _SYNONYMS.items():
+    if alias in scan and canon not in legacy:
+      legacy.append(canon)
+  fam_quota = min(len(found) + 8, max_lines)
+  for kw in legacy:
+    heads = _HEADING_MAP.get(kw)
+    if not heads or len(kw) <= 2:
+      continue  # two-letter words hide inside others (ยา in ยาง)
+    if fam_codes and (kw == "เครื่อง" or len(kw) <= 2):
+      continue  # generic word; the lexicon already found the product
+    if any(c[:4] == h for h in heads for c in fam_codes):
+      continue  # the lexicon already pulled this heading
+    for head in heads:
       grouped = _load()["by_head"].get(head, [])
       picks = (grouped[:3] + grouped[-1:]) if len(grouped) > 3 else grouped
       for line in picks:
         if len(found) >= fam_quota:
           break
         _take(_slim(line))
-  priority = len(found)  # phases 1+2 lines: higher-evidence families
-  # Phase 3: keyword substring round-robin for the remaining quota.
-  buckets: list[list] = []
-  for kw in _TH_KEYWORDS:
-    if kw in scan:
-      buckets.append(_specific_first(search_tariff(kw, limit=8).get("lines", [])))
-  for tok in re.findall(r"[A-Za-z]{3,}", message or ""):
-    if tok.lower() in _EN_STOP:
-      continue
-    buckets.append(_specific_first(search_tariff(tok, limit=4).get("lines", [])))
-  idx = 0
-  while len(found) < max_lines:
-    progressed = False
-    for b in buckets:
-      if idx < len(b):
-        progressed = True
-        _take(b[idx])
-        if len(found) >= max_lines:
-          break
-    if not progressed:
-      break
-    idx += 1
+  priority = len(found)
+  # Phase 5: substring search, only when the phases above found little.
+  if len(found) < 3:
+    buckets: list[list] = []
+    for kw in _TH_KEYWORDS:
+      if len(kw) > 2 and kw in scan:  # สด/อบ hide in สวัสดี/ขอบคุณ
+        buckets.append(_specific_first(search_tariff(kw, limit=8).get("lines", [])))
+    for tok in re.findall(r"[A-Za-z]{3,}", message or ""):
+      if tok.lower() in _EN_STOP:
+        continue
+      buckets.append(_specific_first(search_tariff(tok, limit=4).get("lines", [])))
+    idx = 0
+    while len(found) < max_lines:
+      progressed = False
+      for b in buckets:
+        if idx < len(b):
+          progressed = True
+          _take(b[idx])
+          if len(found) >= max_lines:
+            break
+      if not progressed:
+        break
+      idx += 1
   return list(found.values())[:max_lines], priority
 
 
@@ -479,13 +714,14 @@ def _valid_subdivisions(collected: list[dict], priority: int) -> str:
   if not blocks:
     return ""
   return (
-    "[รหัสย่อยที่มีจริงในฐาน — อ้างได้เฉพาะรหัสเหล่านี้ ห้ามแต่งเลขท้ายอื่น]\n"
+    "[รหัสย่อยที่มีจริงในฐาน — ตระกูลที่ตรงกับสินค้าในคำถาม "
+    "ถ้าตอบในตระกูลเหล่านี้ อ้างได้เฉพาะรหัสในรายการ ห้ามแต่งเลขท้ายอื่น]\n"
     + "\n".join(blocks)
   )
 
 
 def retrieve_context(
-  message: str, max_lines: int = 12, file_text: str = ""
+  message: str, max_lines: int = 16, file_text: str = ""
 ) -> str:
   """ดึงพิกัดที่เกี่ยวข้องจากคำถาม (+ข้อความในไฟล์แนบ) เพื่อแนบเป็น context.
 
@@ -494,7 +730,7 @@ def retrieve_context(
   lines, priority = _collect(message, max_lines, file_text=file_text)
   if not lines:
     return ""
-  body = "\n".join(_fmt_line(line) for line in lines)
+  body = "\n".join(_fmt_line(line, ctx=True) for line in lines)
   fams = _valid_subdivisions(lines, priority)
   if fams:
     body += "\n" + fams
