@@ -25,6 +25,10 @@ gtag('js',new Date());gtag('config','AW-955537182');
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<script>/* carry the Google Ads click id to the web app so in-app purchases can be credited */
+(function(){var q=new URLSearchParams(location.search),g=q.get('gclid');try{if(g)sessionStorage.setItem('tc_gclid',g);else g=sessionStorage.getItem('tc_gclid');}catch(e){}
+if(!g||!/^[A-Za-z0-9_-]{10,200}$/.test(g))return;document.addEventListener('DOMContentLoaded',function(){
+document.querySelectorAll('a[href^="https://gateway-1008099094873.asia-southeast1.run.app"]').forEach(function(a){var u=new URL(a.href);if(u.pathname==='/'||u.pathname===''){u.searchParams.set('gclid',g);a.href=u.toString();}});});})();</script>
 </head>
 <body>
 <header class="top">

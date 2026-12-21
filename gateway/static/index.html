@@ -331,7 +331,10 @@ document.getElementById('creditpill').style.display=on?'inline':'none';
 document.getElementById('logoutbtn').style.display=on?'inline':'none';
 if(!on){document.getElementById('consentbox').style.display='none';document.getElementById('useremail').textContent='';}
 showEmptyIfNeeded();}
-auth.onAuthStateChanged(u=>{setLoggedIn(!!u);if(u)loadMe();});
+// Google Ads click id: keep it (90 days) so the server can credit in-app Play purchases to the ad.
+(function(){const g=new URLSearchParams(location.search).get('gclid');if(g&&/^[A-Za-z0-9_-]{10,200}$/.test(g))localStorage.setItem('tc_gclid',JSON.stringify({g:g,t:Date.now()}));})();
+async function sendGclid(u){try{const c=JSON.parse(localStorage.getItem('tc_gclid')||'null');if(!c||Date.now()-c.t>90*864e5)return;const k='tc_gclid_sent_'+u.uid;if(localStorage.getItem(k)===c.g)return;await api('/ads/click',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({gclid:c.g})});localStorage.setItem(k,c.g);}catch(e){}}
+auth.onAuthStateChanged(u=>{setLoggedIn(!!u);if(u){loadMe();sendGclid(u);}});
 async function api(path,opts={}){const t=await auth.currentUser.getIdToken();opts.headers=Object.assign({},opts.headers,{Authorization:'Bearer '+t});const r=await fetch(path,opts);if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,160));return r.json();}
 async function googleLogin(){autherr.textContent='';try{const r=await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());if(r.additionalUserInfo&&r.additionalUserInfo.isNewUser)gtag('event','conversion',{'send_to':'AW-955537182/h2sSCOXF4JYdEJ6u0ccD','value':1.0,'currency':'THB'});}catch(e){autherr.textContent=T('err')+e.message;}}
 async function emailLogin(){const e=email.value.trim();if(!e){autherr.textContent=T('need_email');return;}autherr.textContent='';try{await auth.signInWithEmailAndPassword(e,pw.value);}catch(err){autherr.textContent=T('err')+err.message;}}

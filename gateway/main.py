@@ -1382,3 +1382,7 @@ _mount_vision(app)
 from gateway.play_billing import mount as _mount_play
 
 _mount_play(app)
+
+from gateway.ads_conversions import mount as _mount_ads
+
+_mount_ads(app)
